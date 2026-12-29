@@ -41,28 +41,44 @@ Open `http://localhost:5173`. The API listens on `http://localhost:5000`; `GET /
 
 Never commit `.env` or expose `JWT_SECRET` in a `VITE_*` setting.
 
-## Deploy to Render
+## Deploy the backend to Railway Free
 
-The included [`render.yaml`](./render.yaml) configures one Node web service and a 1 GB persistent disk. SQLite and uploaded media both live under `/var/data`, so they survive service restarts and redeploys. The disk is attached to one instance only: do not scale this SQLite service horizontally. Disk-backed deploys also have a short maintenance interruption. Render supplies HTTPS and the blueprint generates `JWT_SECRET`.
+Railway is the selected no-card starting option. The project already has a root `npm start` script; **no `railway.json` is added**, because Railway is deprecating Config as Code and stops reading those files on 2027-01-01. Set the build/start commands and volume in Railway's dashboard instead.
 
-**Current indicative cost:** Render lists the smallest always-on web service at **$7/month** and persistent SSD at **$0.25/GB/month**, so the configured 1 GB disk starts around **$7.25/month**, before taxes, extra bandwidth/build usage, or future price changes. Persistent disks require paid compute and a payment method. This matches the billing gate previously encountered in this Render workspace. Confirm the price shown in Render before creating the service.
+Railway Free currently includes $5 of monthly usage, requires no card, permits one 0.5 GB volume, and provides a public `*.up.railway.app` domain with TLS. Free services sleep after 5–10 minutes without outbound activity and wake on a new request; when the $5 usage is exhausted, services stop until the next cycle or plan upgrade. The volume persists, but **0.5 GB is a hard capacity limit on Free** and includes SQLite plus all audio and images. Monitor usage closely; the existing 50 MB per-audio upload limit means only a small catalog can fit. This is a limited launch/test tier, not a guarantee of always-on or high-traffic streaming.
 
-1. Sign in to [Render](https://render.com/) and add billing information directly in Render if requested. Never send payment details in chat.
-2. Select **New → Blueprint**, connect `bs-odela/Echo-Tales` on `main`, and use the repository's `render.yaml`.
-3. Review the paid Starter service and persistent disk. Keep one service instance and the configured `/var/data` disk. Render generates `JWT_SECRET`; no database or media account is required.
-4. After the first deploy, copy the service's HTTPS URL, for example `https://<service-name>.onrender.com`. Confirm `https://<service-name>.onrender.com/api/health` returns `{"status":"ok","database":"sqlite"}`.
-5. In GitHub, open **Settings → Secrets and variables → Actions → Variables**, add repository variable `VITE_API_URL` with the exact value `https://<service-name>.onrender.com/api`, then run the **Deploy EchoTales to GitHub Pages** workflow. The value is a public endpoint, not a credential. The workflow fails rather than silently publishing a localhost API URL if this variable is missing.
-6. In GitHub, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow builds with the repository base path and copies `index.html` to `404.html` for client-side route refreshes.
-7. Your Pages link is `https://bs-odela.github.io/Echo-Tales/` (not the account root `https://bs-odela.github.io`). Verify the UI, API health, signup/login, uploads, and streaming once both services are deployed.
+1. Sign in to [Railway](https://railway.com/) and create a project from the GitHub repository `bs-odela/Echo-Tales`, branch `main`. Select the repository root as the service root.
+2. Set the service build command to `npm ci` and start command to `npm start`. Keep one replica. The server uses Railway's injected `PORT`.
+3. Add a volume attached to the backend service with mount path `/data`. Configure these service variables:
 
-The backend permits the Pages origin `https://bs-odela.github.io` through `CLIENT_URL`; the API and Socket.IO use the same allowlist. If you later add a custom frontend domain, update `CLIENT_URL` on Render as well.
+   | Variable | Value |
+   | --- | --- |
+   | `NODE_ENV` | `production` |
+   | `CLIENT_URL` | `https://bs-odela.github.io` |
+   | `JWT_SECRET` | A private random value at least 32 characters long |
+   | `SQLITE_PATH` | `/data/echotales.db` |
+   | `UPLOADS_DIR` | `/data/uploads` |
+
+   Generate a secret locally with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"` and paste it only into Railway's private Variables page. Never put it in GitHub or a `VITE_*` variable.
+4. Generate a public domain in the service's **Settings → Networking → Public Networking**. Railway issues HTTPS automatically. Open `https://<generated-domain>/api/health`; it must return `{"status":"ok","database":"sqlite"}`.
+5. In the GitHub repository, open **Settings → Secrets and variables → Actions → Variables** and create `VITE_API_URL` with the exact HTTPS API base, such as `https://<generated-domain>/api`. It is a public URL, not a secret.
+6. In GitHub, select **Settings → Pages → Build and deployment → Source → GitHub Actions**. Then run the **Deploy EchoTales to GitHub Pages** workflow. It injects the API URL at build time, uses `/Echo-Tales/` as Vite's base path, and publishes a `404.html` route fallback.
+7. The public frontend URL is `https://bs-odela.github.io/Echo-Tales/` (the account-root URL is not the project site). Verify signup/login, creator uploads, published playback, likes/comments, and notifications after both services deploy.
+
+The backend and Socket.IO allow the exact Pages origin above. If you change the frontend domain, update `CLIENT_URL` in Railway as well. Railway's free service can sleep, so the first request after idle may take time; idle Socket.IO connections may disconnect. For always-on use, Railway Hobby is currently $5/month with $5 of usage included, plus usage over that amount; volume storage is $0.15/GB/month. Check the current plan in Railway before upgrading.
+
+### Render alternative
+
+The included [`render.yaml`](./render.yaml) remains an alternative. It configures one Node web service and a 1 GB persistent disk at `/var/data`; keep one instance because the disk and SQLite file are not shared across instances. Disk-backed deploys have a short interruption. Render supplies HTTPS and generates `JWT_SECRET`.
+
+Render's current listed starting price is $7/month for the smallest always-on web service plus $0.25/GB/month for SSD, or about **$7.25/month** for this 1 GB disk before taxes/extra usage. Persistent disks require paid compute and a payment method. This matches the billing gate previously encountered in the Render workspace. The service's `CLIENT_URL` is configured for GitHub Pages.
 
 ### Hosting alternatives and limitations
 
 | Provider | Node/Express and HTTPS | Persistent SQLite/uploads | Free tier and billing reality |
 | --- | --- | --- | --- |
-| [Render](https://render.com/pricing) (recommended for this repository) | Yes; managed TLS | Yes, with a persistent disk; one instance only | Free web services have an ephemeral filesystem and spin down. Paid compute starts at $7/month plus disk; this workspace previously required a payment method. |
-| [Railway](https://docs.railway.com/pricing) | Yes; public domains support TLS | [Volumes persist](https://docs.railway.com/volumes/reference), but a volume-backed service has a single replica and redeploy downtime. Free plan volume is limited to 0.5 GB. | Free provides $5/month usage and can sleep; Hobby is $5/month with $5 usage included, and volume storage is $0.15/GB/month. Not a reliable forever-free media host; check current account billing requirements. |
+| [Render](https://render.com/pricing) | Yes; managed TLS | Yes, with a persistent disk; one instance only | Free web services have an ephemeral filesystem and spin down. Paid compute starts at $7/month plus disk; this workspace previously required a payment method. |
+| [Railway](https://docs.railway.com/pricing) (selected Free option) | Yes; public domains support TLS | [Volumes persist](https://docs.railway.com/volumes/reference), one volume and one replica on Free | Free provides $5/month usage with no card, can sleep, and limits the volume to 0.5 GB. Hobby is $5/month with $5 usage included and $0.15/GB/month volume storage. |
 | [Fly.io](https://fly.io/docs/about/pricing/) | Yes; managed certificates | Volumes persist and attach to Machines; use one app instance for SQLite | Usage-based, not a production free tier: current pricing lists a continuously running 256 MB shared machine at $2.19/month and volume storage at $0.15/GB/month, plus egress. Free-plan usage requires a card. More operational setup than Render. |
 | GitHub Pages | Static files only; HTTPS | No backend, SQLite, or uploads | Free and suitable for the React frontend only. |
 
@@ -70,13 +86,25 @@ These are provider-published indicative prices, not a guaranteed invoice. A smal
 
 ### Preserve local data before first deployment
 
-The local `server/data/echotales.db` contains existing records and must not be replaced without a backup. Before users begin creating production data, create a consistent SQLite backup (use SQLite's online backup API rather than copying the live `.db` file while WAL mode is active), then transfer that backup and any files under `server/uploads/` to the Render persistent disk. Restore them to `/var/data/echotales.db` and `/var/data/uploads/` before opening registration to the public. Keep an offline copy. The current local uploads directories were empty when checked; the local database contains one user record. No account data was printed or committed. Ask for help with the transfer if you want to migrate that account; do not put the database or credentials in Git.
+The local `server/data/echotales.db` contains existing records and must not be replaced without a backup. Before users begin creating production data, create a consistent SQLite backup with the online backup API (don't copy the live `.db` while WAL mode is active):
+
+```powershell
+node --input-type=module -e 'import Database from "better-sqlite3"; const db = new Database("server/data/echotales.db", { readonly: true }); await db.backup("echotales-deploy-backup.db"); db.close();'
+```
+
+The local uploads folders were empty when checked; the local database contains one user record. No account details were printed or committed. Keep an offline copy. To migrate the database, create and attach the Railway volume first, stop the backend before replacing any live database file, then use Railway CLI linked to the project/service:
+
+```powershell
+railway volume files upload .\echotales-deploy-backup.db /echotales.db
+```
+
+The remote destination is relative to the volume root; with mount path `/data`, the application reads it as `/data/echotales.db`. Upload media under `/uploads/` using the same volume file command if any local media exists. Do this before opening public registration; never upload the database or credentials to Git. Keep a second backup outside Railway.
 
 For ongoing backups, download the SQLite database and uploaded media together from the disk-backed service and store the backup somewhere separate. A disk protects against routine restart/redeploy loss but is not a substitute for an independent backup.
 
 ## Deploy the static frontend to GitHub Pages
 
-Pushing to `main` runs the GitHub Actions workflow in `.github/workflows/deploy-pages.yml` and publishes the frontend at `https://bs-odela.github.io/Echo-Tales/`. Configure GitHub Pages to use **GitHub Actions** and set the repository Actions variable `VITE_API_URL` to the deployed HTTPS backend URL ending in `/api`. The workflow injects it at build time and copies the app entry point to `404.html` so client-side routes can load directly.
+Pushing to `main` makes the GitHub Actions workflow in `.github/workflows/deploy-pages.yml` available. Configure GitHub Pages to use **GitHub Actions** and set the repository Actions variable `VITE_API_URL` to the deployed HTTPS backend URL ending in `/api`. The workflow injects it at build time and copies the app entry point to `404.html` so client-side routes can load directly. The first workflow run failed safely because this variable is not set yet; the currently published `gh-pages` site remains as-is until the backend domain is ready.
 
 GitHub Pages hosts static files only. It does not run the Express API or provide SQLite or persistent uploads. Authentication, drama streaming, likes, comments, and other backend functionality require the separately deployed backend.
 
