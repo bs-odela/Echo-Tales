@@ -52,6 +52,12 @@ The included [`render.yaml`](./render.yaml) configures one Node web service that
 
 The blueprint builds the frontend with `VITE_API_URL=/api`, then serves it from Express so the UI, API, Socket.IO, and media use the same origin. If optional SMTP is configured later, set `CLIENT_URL` to the Render service URL for password-reset links.
 
+## Deploy the static frontend to GitHub Pages
+
+Pushing to `main` runs the GitHub Actions workflow in `.github/workflows/deploy-pages.yml` and publishes the frontend at `https://bs-odela.github.io/Echo-Tales/`. The workflow also configures a fallback page so client-side routes can load directly.
+
+GitHub Pages hosts static files only. It does not run the Express API or provide SQLite, persistent uploads, authentication, drama streaming, or other backend functionality. Use the Render deployment above (or another full-stack host with persistent storage) for a fully functional application.
+
 ## Local data and media
 
 The SQLite schema includes Users, AudioDramas, Likes, Comments, Notifications, ListeningHistory, Series, and Episodes with foreign keys and indexes. SQLite uses foreign-key enforcement and WAL mode. Removing a drama cascades its likes, comments, notifications, episode, and listening-history records; its local audio and cover files are also removed.
