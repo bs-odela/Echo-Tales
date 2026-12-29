@@ -3,6 +3,9 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { createServer } from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { Server as SocketServer } from 'socket.io';
 import { loadEnvironment } from './config/env.js';
@@ -29,6 +32,8 @@ if (missingConfiguration.length) {
 
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',').map((origin) => origin.trim()).filter(Boolean);
+const clientBuildDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
+const clientIndexPath = path.join(clientBuildDirectory, 'index.html');
 
 export const app = express();
 app.disable('x-powered-by');
@@ -51,6 +56,15 @@ app.get('/api/health', (_req, res) => {
     res.status(503).json({ status: 'database-unavailable', message: error.message });
   }
 });
+if (process.env.NODE_ENV === 'production' && fs.existsSync(clientIndexPath)) {
+  app.use(express.static(clientBuildDirectory, { index: false, maxAge: '1h' }));
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
+    res.sendFile(clientIndexPath, (error) => {
+      if (error) next(error);
+    });
+  });
+}
 app.use((error, _req, res, _next) => {
   if (error.name === 'MulterError') {
     const limitMessage = error.field === 'cover' ? 'Cover images must be 5 MB or smaller' : 'Audio files must be 50 MB or smaller';

@@ -35,10 +35,22 @@ Open `http://localhost:5173`. The API listens on `http://localhost:5000`; `GET /
 | `CLIENT_URL` | No | Allowed frontend origin; defaults to `http://localhost:5173` |
 | `VITE_API_URL` | No | Client API URL; defaults to `http://localhost:5000/api` |
 | `SQLITE_PATH` | No | Override for the SQLite file; defaults to `server/data/echotales.db` |
+| `UPLOADS_DIR` | No | Override for local media; defaults to `server/uploads/` |
 | `JWT_EXPIRES_IN` | No | Token lifetime; defaults to `7d` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | No | Optional SMTP delivery for password reset. Without it, that endpoint returns an explicit unavailable response. |
 
 Never commit `.env` or expose `JWT_SECRET` in a `VITE_*` setting.
+
+## Deploy to Render
+
+The included [`render.yaml`](./render.yaml) configures one Node web service that builds and serves both the React app and API. Its persistent disk stores the SQLite database and uploaded media together at `/var/data`; keep this as a single service instance because SQLite and local files are not shared across instances. Render persistent disks require a paid service plan; a filesystem without a persistent disk can lose database and upload data on redeploy.
+
+1. Push this repository to GitHub and sign in to [Render](https://render.com/).
+2. Choose **New → Blueprint**, connect `bs-odela/Echo-Tales`, and deploy the `render.yaml` blueprint.
+3. Keep the configured persistent disk attached. Render generates `JWT_SECRET`; no database or media-service credentials are needed.
+4. After the first deploy, open the service URL and confirm `/api/health` reports `{"status":"ok","database":"sqlite"}`.
+
+The blueprint builds the frontend with `VITE_API_URL=/api`, then serves it from Express so the UI, API, Socket.IO, and media use the same origin. If optional SMTP is configured later, set `CLIENT_URL` to the Render service URL for password-reset links.
 
 ## Local data and media
 

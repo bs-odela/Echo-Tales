@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: echotales-audio-drama
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: echotales-persistent-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SQLITE_PATH
+        value: /var/data/echotales.db
+      - key: UPLOADS_DIR
+        value: /var/data/uploads
+      - key: VITE_API_URL
+        value: /api
