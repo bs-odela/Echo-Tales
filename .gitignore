@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+npm-debug.log*
+server/data/*.db
+server/data/*.db-shm
+server/data/*.db-wal
+server/uploads/audio/*
+server/uploads/images/*
+!server/uploads/audio/.gitkeep
+!server/uploads/images/.gitkeep
