@@ -48,16 +48,16 @@ Railway is the selected no-card starting option. The project already has a root 
 Railway Free currently includes $5 of monthly usage, requires no card, permits one 0.5 GB volume, and provides a public `*.up.railway.app` domain with TLS. Free services sleep after 5–10 minutes without outbound activity and wake on a new request; when the $5 usage is exhausted, services stop until the next cycle or plan upgrade. The volume persists, but **0.5 GB is a hard capacity limit on Free** and includes SQLite plus all audio and images. Monitor usage closely; the existing 50 MB per-audio upload limit means only a small catalog can fit. This is a limited launch/test tier, not a guarantee of always-on or high-traffic streaming.
 
 1. Sign in to [Railway](https://railway.com/) and create a project from the GitHub repository `bs-odela/Echo-Tales`, branch `main`. Select the repository root as the service root.
-2. Set the service build command to `npm ci` and start command to `npm start`. Keep one replica. The server uses Railway's injected `PORT`.
-3. Add a volume attached to the backend service with mount path `/data`. Configure these service variables:
+2. Set the service build command to `npm run build` and start command to `npm start`. Railpack installs the root npm workspaces; do not run `npm ci` again as a custom build command. Keep one replica. The server uses Railway's injected `PORT`.
+3. Add a volume attached to the backend service with mount path `/var/data`. Configure these service variables:
 
    | Variable | Value |
    | --- | --- |
    | `NODE_ENV` | `production` |
    | `CLIENT_URL` | `https://bs-odela.github.io` |
    | `JWT_SECRET` | A private random value at least 32 characters long |
-   | `SQLITE_PATH` | `/data/echotales.db` |
-   | `UPLOADS_DIR` | `/data/uploads` |
+   | `SQLITE_PATH` | `/var/data/echotales.db` |
+   | `UPLOADS_DIR` | `/var/data/uploads` |
 
    Generate a secret locally with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"` and paste it only into Railway's private Variables page. Never put it in GitHub or a `VITE_*` variable.
 4. Generate a public domain in the service's **Settings → Networking → Public Networking**. Railway issues HTTPS automatically. Open `https://<generated-domain>/api/health`; it must return `{"status":"ok","database":"sqlite"}`.
@@ -98,13 +98,13 @@ The local uploads folders were empty when checked; the local database contains o
 railway volume files upload .\echotales-deploy-backup.db /echotales.db
 ```
 
-The remote destination is relative to the volume root; with mount path `/data`, the application reads it as `/data/echotales.db`. Upload media under `/uploads/` using the same volume file command if any local media exists. Do this before opening public registration; never upload the database or credentials to Git. Keep a second backup outside Railway.
+The remote destination is relative to the volume root; with mount path `/var/data`, the application reads it as `/var/data/echotales.db`. Upload media under `/uploads/` using the same volume file command if any local media exists. Do this before opening public registration; never upload the database or credentials to Git. Keep a second backup outside Railway.
 
 For ongoing backups, download the SQLite database and uploaded media together from the disk-backed service and store the backup somewhere separate. A disk protects against routine restart/redeploy loss but is not a substitute for an independent backup.
 
 ## Deploy the static frontend to GitHub Pages
 
-Pushing to `main` makes the GitHub Actions workflow in `.github/workflows/deploy-pages.yml` available. Configure GitHub Pages to use **GitHub Actions** and set the repository Actions variable `VITE_API_URL` to the deployed HTTPS backend URL ending in `/api`. The workflow injects it at build time and copies the app entry point to `404.html` so client-side routes can load directly. The first workflow run failed safely because this variable is not set yet; the currently published `gh-pages` site remains as-is until the backend domain is ready.
+Pushing to `main` runs the GitHub Actions workflow in `.github/workflows/deploy-pages.yml`. Set the repository Actions variable `VITE_API_URL` to the deployed HTTPS backend URL ending in `/api` and configure GitHub Pages to use **GitHub Actions**. The workflow injects the URL at build time and copies the app entry point to `404.html` for client-side route fallback. The deployed project URL is `https://bs-odela.github.io/Echo-Tales/`.
 
 GitHub Pages hosts static files only. It does not run the Express API or provide SQLite or persistent uploads. Authentication, drama streaming, likes, comments, and other backend functionality require the separately deployed backend.
 
