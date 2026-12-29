@@ -23,6 +23,9 @@ const missingConfiguration = [];
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   missingConfiguration.push('JWT_SECRET (at least 32 characters)');
 }
+if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_URL?.trim()) {
+  missingConfiguration.push('CLIENT_URL (the allowed frontend origin)');
+}
 if (missingConfiguration.length) {
   throw new Error(
     `Required backend configuration is missing or invalid: ${missingConfiguration.join(', ')}. ` +
@@ -37,10 +40,51 @@ const clientIndexPath = path.join(clientBuildDirectory, 'index.html');
 
 export const app = express();
 app.disable('x-powered-by');
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '1mb' }));
-app.use('/uploads', express.static(uploadDirectory, { dotfiles: 'deny', fallthrough: false, index: false, maxAge: '1h' }));
+app.get('/uploads/:kind/:filename', (req, res, next) => {
+  try {
+    const { kind, filename } = req.params;
+    if (!['audio', 'images'].includes(kind) || path.basename(filename) !== filename) {
+      return res.status(404).json({ message: 'Media not found' });
+    }
+
+    const mediaUrl = `/uploads/${kind}/${filename}`;
+    const mediaColumn = kind === 'audio' ? 'audioUrl' : 'coverImage';
+    const drama = getDatabase().prepare(`
+      SELECT id, creatorId, status, ${mediaColumn} AS mediaUrl
+      FROM AudioDramas
+      WHERE ${mediaColumn} = ?
+    `).get(mediaUrl);
+    if (!drama) return res.status(404).json({ message: 'Media not found' });
+
+    if (drama.status !== 'published') {
+      try {
+        const access = jwt.verify(String(req.query.access || ''), process.env.JWT_SECRET);
+        if (
+          access.scope !== 'private-drama-media' ||
+          access.dramaId !== String(drama.id) ||
+          access.mediaUrl !== mediaUrl ||
+          access.sub !== String(drama.creatorId)
+        ) return res.status(404).json({ message: 'Media not found' });
+      } catch {
+        return res.status(404).json({ message: 'Media not found' });
+      }
+    }
+
+    res.sendFile(filename, {
+      root: path.join(uploadDirectory, kind),
+      dotfiles: 'deny',
+      maxAge: drama.status === 'published' ? '1h' : 0
+    }, (error) => {
+      if (error) next(error);
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30 }), authRoutes);
 app.use('/api/dramas', (req, _res, next) => {
   const optionalAuth = req.headers.authorization ? authenticate : (_request, _response, done) => done();

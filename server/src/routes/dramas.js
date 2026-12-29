@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
 import { getDatabase } from '../config/db.js';
 import { commentFromRow, dramaFromRow, userFromRow } from '../models/index.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
@@ -31,6 +32,17 @@ const withCreator = (row, includeBio = false) => {
     profilePicture: row.creatorProfilePicture,
     ...(includeBio ? { bio: row.creatorBio } : {})
   };
+  if (drama.status !== 'published') {
+    for (const mediaField of ['audioUrl', 'coverImage']) {
+      if (!drama[mediaField]) continue;
+      const access = jwt.sign({
+        scope: 'private-drama-media',
+        dramaId: drama.id,
+        mediaUrl: drama[mediaField]
+      }, process.env.JWT_SECRET, { subject: String(row.creatorUserId), expiresIn: '1h' });
+      drama[mediaField] = `${drama[mediaField]}?access=${encodeURIComponent(access)}`;
+    }
+  }
   return drama;
 };
 

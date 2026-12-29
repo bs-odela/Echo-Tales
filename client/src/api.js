@@ -1,4 +1,5 @@
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+const defaultApiUrl = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api';
+const API_URL = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/+$/, '');
 export const API_ORIGIN = API_URL.replace(/\/api\/?$/, '');
 
 export async function api(path, options = {}) {

@@ -295,6 +295,22 @@ test('SQLite data and notifications persist after closing and reopening the data
   assert.equal((await request(app).get('/api/health').expect(200)).body.database, 'sqlite');
 });
 
+test('draft audio is private and is available through the creator-scoped media URL', async () => {
+  const response = await authenticated('post', '/api/dramas', creator.token)
+    .field('title', 'Private Draft')
+    .field('shortDescription', 'A draft for its creator')
+    .field('genre', 'Drama')
+    .attach('audio', mp3Fixture(), { filename: 'private-draft.mp3', contentType: 'audio/mpeg' })
+    .expect(201);
+  const signedUrl = response.body.drama.audioUrl;
+  const publicUrl = signedUrl.split('?')[0];
+
+  await request(app).get(publicUrl).expect(404);
+  const privateStream = await request(app).get(signedUrl).expect(200);
+  assert.deepEqual(privateStream.body, mp3Fixture());
+  await authenticated('delete', `/api/dramas/${response.body.drama._id}`, creator.token).expect(204);
+});
+
 test('unpublish and delete enforce ownership and clean up local files', async () => {
   const media = getDatabase().prepare('SELECT audioUrl, coverImage FROM AudioDramas WHERE id = ?').get(Number(dramaId));
   await authenticated('patch', `/api/dramas/${dramaId}`, creator.token)
